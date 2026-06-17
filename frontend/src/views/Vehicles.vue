@@ -102,23 +102,24 @@
           </el-col>
         </el-row>
 
+        <el-divider content-position="left">凭证附件</el-divider>
         <template v-if="form.id">
-          <el-divider content-position="left">凭证附件</el-divider>
           <el-row :gutter="12">
             <el-col :span="12">
               <el-form-item label="年检合格证">
                 <div class="attachment-area">
                   <template v-if="getAttachment('inspection_cert')">
                     <div class="attachment-info">
-                      <el-link type="primary" :href="'/uploads/' + getAttachment('inspection_cert').stored_name" target="_blank">
+                      <el-link type="primary" :href="`/uploads/${getAttachment('inspection_cert').stored_name}`" target="_blank">
                         {{ getAttachment('inspection_cert').original_name }}
                       </el-link>
                       <el-button size="small" text type="danger" @click="removeAttachment('inspection_cert', getAttachment('inspection_cert').id)" :loading="uploading.inspection_cert">删除</el-button>
                     </div>
                   </template>
                   <el-upload
+                    ref="uploadInspectionRef"
                     :show-file-list="false"
-                    :before-upload="() => false"
+                    :auto-upload="false"
                     :on-change="(f) => handleFileChange(f, 'inspection_cert')"
                     accept=".jpg,.jpeg,.png,.pdf,.bmp,.webp"
                   >
@@ -126,6 +127,7 @@
                       {{ getAttachment('inspection_cert') ? '重新上传' : '上传附件' }}
                     </el-button>
                   </el-upload>
+                  <div class="upload-hint">支持 jpg/jpeg/png/pdf/bmp/webp，最大 10MB</div>
                   <div v-if="uploadErrors.inspection_cert" class="upload-error">{{ uploadErrors.inspection_cert }}</div>
                 </div>
               </el-form-item>
@@ -135,15 +137,16 @@
                 <div class="attachment-area">
                   <template v-if="getAttachment('insurance_policy')">
                     <div class="attachment-info">
-                      <el-link type="primary" :href="'/uploads/' + getAttachment('insurance_policy').stored_name" target="_blank">
+                      <el-link type="primary" :href="`/uploads/${getAttachment('insurance_policy').stored_name}`" target="_blank">
                         {{ getAttachment('insurance_policy').original_name }}
                       </el-link>
                       <el-button size="small" text type="danger" @click="removeAttachment('insurance_policy', getAttachment('insurance_policy').id)" :loading="uploading.insurance_policy">删除</el-button>
                     </div>
                   </template>
                   <el-upload
+                    ref="uploadInsuranceRef"
                     :show-file-list="false"
-                    :before-upload="() => false"
+                    :auto-upload="false"
                     :on-change="(f) => handleFileChange(f, 'insurance_policy')"
                     accept=".jpg,.jpeg,.png,.pdf,.bmp,.webp"
                   >
@@ -151,6 +154,7 @@
                       {{ getAttachment('insurance_policy') ? '重新上传' : '上传附件' }}
                     </el-button>
                   </el-upload>
+                  <div class="upload-hint">支持 jpg/jpeg/png/pdf/bmp/webp，最大 10MB</div>
                   <div v-if="uploadErrors.insurance_policy" class="upload-error">{{ uploadErrors.insurance_policy }}</div>
                 </div>
               </el-form-item>
@@ -158,8 +162,7 @@
           </el-row>
         </template>
         <template v-else>
-          <el-divider content-position="left">凭证附件</el-divider>
-          <el-alert type="info" :closable="false" description="请先保存车辆信息后再上传附件" />
+          <el-alert type="info" :closable="false" description="请先保存车辆信息后再上传凭证附件" />
         </template>
       </el-form>
       <template #footer>
@@ -186,6 +189,8 @@ const submitting = ref(false)
 const attachments = ref([])
 const uploading = reactive({ inspection_cert: false, insurance_policy: false })
 const uploadErrors = reactive({ inspection_cert: '', insurance_policy: '' })
+const uploadInspectionRef = ref(null)
+const uploadInsuranceRef = ref(null)
 
 const filteredList = computed(() => {
   if (!filterStatus.value) return list.value
@@ -208,7 +213,7 @@ function statusType(s) {
 }
 
 function hasAttachment(row, fileType) {
-  return row.attachments?.some(a => a.file_type === fileType)
+  return row.attachments && row.attachments.length > 0 && row.attachments.some(a => a.file_type === fileType)
 }
 
 function getAttachment(fileType) {
@@ -222,6 +227,8 @@ async function load() {
 function openDialog(row = null) {
   uploadErrors.inspection_cert = ''
   uploadErrors.insurance_policy = ''
+  uploading.inspection_cert = false
+  uploading.insurance_policy = false
   if (row) {
     form.value = { ...row }
     attachments.value = row.attachments ? [...row.attachments] : []
@@ -235,15 +242,25 @@ function openDialog(row = null) {
 const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.pdf', '.bmp', '.webp']
 const MAX_SIZE = 10 * 1024 * 1024
 
+function getUploadRef(fileType) {
+  return fileType === 'inspection_cert' ? uploadInspectionRef.value : uploadInsuranceRef.value
+}
+
 async function handleFileChange(uploadFile, fileType) {
+  if (uploading[fileType]) return
   const file = uploadFile.raw
+  if (!file) return
   const ext = '.' + (file.name.split('.').pop() || '').toLowerCase()
   if (!ALLOWED_EXT.includes(ext)) {
     uploadErrors[fileType] = `不支持的文件格式 ${ext}，仅支持 jpg/jpeg/png/pdf/bmp/webp`
+    const ref = getUploadRef(fileType)
+    if (ref && ref.clearFiles) ref.clearFiles()
     return
   }
   if (file.size > MAX_SIZE) {
     uploadErrors[fileType] = '文件大小超过 10MB 限制'
+    const ref = getUploadRef(fileType)
+    if (ref && ref.clearFiles) ref.clearFiles()
     return
   }
   uploadErrors[fileType] = ''
@@ -257,12 +274,18 @@ async function handleFileChange(uploadFile, fileType) {
       attachments.value.push(res)
     }
     ElMessage.success('附件上传成功')
+    const rowIdx = list.value.findIndex(v => v.id === form.value.id)
+    if (rowIdx >= 0) {
+      list.value[rowIdx].attachments = [...attachments.value]
+    }
   } catch (err) {
     const detail = err.response?.data?.detail || err.message || '上传失败'
     uploadErrors[fileType] = detail
     ElMessage.error(`附件上传失败：${detail}`)
   } finally {
     uploading[fileType] = false
+    const ref = getUploadRef(fileType)
+    if (ref && ref.clearFiles) ref.clearFiles()
   }
 }
 
@@ -278,6 +301,10 @@ async function removeAttachment(fileType, attId) {
     attachments.value = attachments.value.filter(a => a.id !== attId)
     uploadErrors[fileType] = ''
     ElMessage.success('附件已删除')
+    const rowIdx = list.value.findIndex(v => v.id === form.value.id)
+    if (rowIdx >= 0) {
+      list.value[rowIdx].attachments = [...attachments.value]
+    }
   } catch (err) {
     const detail = err.response?.data?.detail || err.message || '删除失败'
     uploadErrors[fileType] = detail
@@ -293,9 +320,16 @@ async function submit() {
     const data = { ...form.value }
     delete data.attachments
     if (data.id) {
-      await updateVehicle(data.id, data)
+      const updated = await updateVehicle(data.id, data)
+      attachments.value = updated.attachments ? [...updated.attachments] : []
     } else {
-      await createVehicle(data)
+      const created = await createVehicle(data)
+      form.value.id = created.id
+      attachments.value = []
+      ElMessage.info('车辆已创建，现在可以上传凭证附件了')
+      submitting.value = false
+      await load()
+      return
     }
     dialogVisible.value = false
     await load()
@@ -321,5 +355,6 @@ onMounted(load)
 .attachment-area { width: 100%; }
 .attachment-info { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .attachment-info .el-link { font-size: 13px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-hint { color: #909399; font-size: 12px; margin-top: 4px; }
 .upload-error { color: #f56c6c; font-size: 12px; margin-top: 4px; line-height: 1.4; }
 </style>

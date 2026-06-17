@@ -1,6 +1,6 @@
 import os, uuid
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from app.core.database import get_db
 from app.models.models import Vehicle, VehicleAttachment
@@ -17,24 +17,22 @@ router = APIRouter()
 
 @router.get("", response_model=List[VehicleOut])
 def list_vehicles(status: Optional[str] = None, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    q = db.query(Vehicle).filter(Vehicle.is_active == True)
+    q = db.query(Vehicle).options(joinedload(Vehicle.attachments)).filter(Vehicle.is_active == True)
     if status: q = q.filter(Vehicle.status == status)
-    vehicles = q.all()
-    for v in vehicles:
-        v.attachments = db.query(VehicleAttachment).filter(VehicleAttachment.vehicle_id == v.id).all()
-    return vehicles
+    return q.all()
 
 @router.post("", response_model=VehicleOut)
 def create_vehicle(data: VehicleCreate, db: Session = Depends(get_db), _: Vehicle = require_role("admin", "dispatcher")):
     if db.query(Vehicle).filter(Vehicle.plate_no == data.plate_no).first():
         raise HTTPException(status_code=400, detail="车牌号已存在")
-    v = Vehicle(**data.dict()); db.add(v); db.commit(); db.refresh(v); return v
+    v = Vehicle(**data.dict()); db.add(v); db.commit(); db.refresh(v)
+    v = db.query(Vehicle).options(joinedload(Vehicle.attachments)).filter(Vehicle.id == v.id).first()
+    return v
 
 @router.get("/{vid}", response_model=VehicleOut)
 def get_vehicle(vid: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    v = db.query(Vehicle).filter(Vehicle.id == vid, Vehicle.is_active == True).first()
+    v = db.query(Vehicle).options(joinedload(Vehicle.attachments)).filter(Vehicle.id == vid, Vehicle.is_active == True).first()
     if not v: raise HTTPException(status_code=404, detail="车辆不存在")
-    v.attachments = db.query(VehicleAttachment).filter(VehicleAttachment.vehicle_id == vid).all()
     return v
 
 @router.put("/{vid}", response_model=VehicleOut)
@@ -42,7 +40,9 @@ def update_vehicle(vid: int, data: VehicleCreate, db: Session = Depends(get_db),
     v = db.query(Vehicle).filter(Vehicle.id == vid).first()
     if not v: raise HTTPException(status_code=404, detail="车辆不存在")
     for k, val in data.dict().items(): setattr(v, k, val)
-    db.commit(); db.refresh(v); return v
+    db.commit()
+    v = db.query(Vehicle).options(joinedload(Vehicle.attachments)).filter(Vehicle.id == vid).first()
+    return v
 
 @router.delete("/{vid}")
 def delete_vehicle(vid: int, db: Session = Depends(get_db), _: Vehicle = require_role("admin")):
@@ -52,7 +52,7 @@ def delete_vehicle(vid: int, db: Session = Depends(get_db), _: Vehicle = require
     return {"message": "车辆已禁用"}
 
 @router.post("/{vid}/attachments", response_model=VehicleAttachmentOut)
-async def upload_attachment(vid: int, file_type: str, file: UploadFile = File(...), db: Session = Depends(get_db), _=Depends(require_role("admin", "dispatcher"))):
+async def upload_attachment(vid: int, file_type: str, file: UploadFile = File(...), db: Session = Depends(get_db), _: Vehicle = require_role("admin", "dispatcher")):
     v = db.query(Vehicle).filter(Vehicle.id == vid).first()
     if not v:
         raise HTTPException(status_code=404, detail="车辆不存在")
@@ -101,7 +101,7 @@ def list_attachments(vid: int, db: Session = Depends(get_db), current_user=Depen
     return db.query(VehicleAttachment).filter(VehicleAttachment.vehicle_id == vid).all()
 
 @router.delete("/{vid}/attachments/{att_id}")
-def delete_attachment(vid: int, att_id: int, db: Session = Depends(get_db), _=Depends(require_role("admin", "dispatcher"))):
+def delete_attachment(vid: int, att_id: int, db: Session = Depends(get_db), _: Vehicle = require_role("admin", "dispatcher")):
     att = db.query(VehicleAttachment).filter(VehicleAttachment.id == att_id, VehicleAttachment.vehicle_id == vid).first()
     if not att:
         raise HTTPException(status_code=404, detail="附件不存在")

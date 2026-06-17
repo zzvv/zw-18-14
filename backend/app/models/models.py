@@ -72,6 +72,7 @@ class Vehicle(Base):
     status = Column(Enum(VehicleStatus), default=VehicleStatus.AVAILABLE)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, server_default=func.now())
+    attachments = relationship("VehicleAttachment", back_populates="vehicle", cascade="all, delete-orphan")
 
 class Driver(Base):
     __tablename__ = "drivers"
@@ -137,7 +138,7 @@ class VehicleAttachment(Base):
     file_path = Column(String(500), nullable=False)
     file_size = Column(Integer, default=0)
     created_at = Column(DateTime, server_default=func.now())
-    vehicle = relationship("Vehicle")
+    vehicle = relationship("Vehicle", back_populates="attachments")
 
 class Expense(Base):
     __tablename__ = "expenses"

@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core.database import engine, Base
 from app.routers import auth, users, vehicles, drivers, dispatch, maintenance, expenses, dashboard
 
-UPLOAD_DIR = pathlib.Path(__file__).resolve().parent / "uploads"
+UPLOAD_DIR = pathlib.Path(__file__).resolve().parent.parent / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 Base.metadata.create_all(bind=engine)
