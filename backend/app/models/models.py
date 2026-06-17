@@ -127,6 +127,18 @@ class MaintenanceRecord(Base):
     created_at = Column(DateTime, server_default=func.now())
     vehicle = relationship("Vehicle")
 
+class VehicleAttachment(Base):
+    __tablename__ = "vehicle_attachments"
+    id = Column(Integer, primary_key=True, index=True)
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id"), nullable=False)
+    file_type = Column(String(30), nullable=False)
+    original_name = Column(String(255), nullable=False)
+    stored_name = Column(String(255), nullable=False)
+    file_path = Column(String(500), nullable=False)
+    file_size = Column(Integer, default=0)
+    created_at = Column(DateTime, server_default=func.now())
+    vehicle = relationship("Vehicle")
+
 class Expense(Base):
     __tablename__ = "expenses"
     id = Column(Integer, primary_key=True, index=True)

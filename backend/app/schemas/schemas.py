@@ -29,6 +29,19 @@ class UserCreate(BaseModel):
     phone: Optional[str] = None
     role: str = "driver"
 
+class VehicleAttachmentOut(BaseModel):
+    id: int
+    vehicle_id: int
+    file_type: str
+    original_name: str
+    stored_name: str
+    file_path: str
+    file_size: int
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
 class VehicleOut(BaseModel):
     id: int
     plate_no: str
@@ -48,6 +61,7 @@ class VehicleOut(BaseModel):
     status: str
     is_active: bool
     created_at: datetime
+    attachments: List[VehicleAttachmentOut] = []
 
     class Config:
         from_attributes = True
